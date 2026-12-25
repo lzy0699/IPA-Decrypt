@@ -54,6 +54,13 @@ def main():
  cmakelists=unicorn/'CMakeLists.txt';text=cmakelists.read_text()
  assert 'set(UNICORN_CFLAGS -m64 -mcx16)' in text,'unicorn host flags not found'
  cmakelists.write_text(text.replace('set(UNICORN_CFLAGS -m64 -mcx16)','set(UNICORN_CFLAGS)').replace(' -m64")','")'))
+ # Likewise qemu/configure adds -arch x86_64 to QEMU_CFLAGS/QEMU_LDFLAGS on
+ # an x86_64 Darwin host; that leaks into the arm64 iOS compile after our
+ # -target flag and breaks sys/mman.h declarations (mprotect/PROT_*).
+ # Drop it in this disposable copy too.
+ configure=unicorn/'qemu/configure';text=configure.read_text()
+ assert 'QEMU_CFLAGS="-arch x86_64 $QEMU_CFLAGS"' in text,'unicorn configure arch flags not found'
+ configure.write_text(text.replace('QEMU_CFLAGS="-arch x86_64 $QEMU_CFLAGS"','QEMU_CFLAGS="$QEMU_CFLAGS"').replace('QEMU_LDFLAGS="-arch x86_64 $QEMU_LDFLAGS"','QEMU_LDFLAGS="$QEMU_LDFLAGS"'))
  auth_options=[];go_options=[]
  for sdk,target in [('iphoneos','arm64-apple-ios15.0'),('iphonesimulator','arm64-apple-ios15.0-simulator')]:
   dest=w/sdk;dest.mkdir(exist_ok=True)
