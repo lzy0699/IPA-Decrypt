@@ -80,7 +80,7 @@ enum Storefronts {
         Set(codes.values).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
     }
     static var deviceCountry: String {
-        let code = Locale.current.region?.identifier.lowercased() ?? ""
+        let code = Locale.current.regionCode?.lowercased() ?? ""
         return codes.values.contains(code) ? code : "us"
     }
     static func country(for storefront: String?) -> String? {

@@ -155,13 +155,12 @@ private struct StoreLinkShareSheet: UIViewControllerRepresentable {
                         #if os(iOS)
                         Button { sharingStoreLink = true } label: {
                             Image(systemName: "square.and.arrow.up").frame(minWidth: 30, minHeight: 30)
-                        }
+                        }.buttonStyle(.bordered)
                         #else
                         ShareLink(item: storeURL) {
                             Image(systemName: "square.and.arrow.up").frame(minWidth: 30, minHeight: 30)
-                        }
+                        }.buttonStyle(.bordered)
                         #endif
-                        .buttonStyle(.bordered)
                         #if os(iOS)
                         .sheet(isPresented: $sharingStoreLink) { StoreLinkShareSheet(url: storeURL) }
                         #endif
