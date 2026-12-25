@@ -67,7 +67,17 @@ def main():
  # that hides sys/mman.h declarations (mprotect/PROT_*). Force arm64 only.
  text=cmakelists.read_text()
  assert 'set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64")' in text,'unicorn osx architectures not found'
- cmakelists.write_text(text.replace('set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64")','set(CMAKE_OSX_ARCHITECTURES "arm64")'))
+ text=text.replace('set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64")','set(CMAKE_OSX_ARCHITECTURES "arm64")')
+ # Unicorn passes only -isysroot (not our -target) to qemu/configure probes.
+ # On an x86_64 host those probes compile x86_64 against the arm64 iPhoneOS
+ # sysroot and fail, so configure bails as "bogus OS" before writing
+ # config-host.mak; config-host.h then lacks CONFIG_POSIX/CONFIG_DARWIN and
+ # osdep.h never includes sys/mman.h (mprotect/PROT_* undeclared). Forward
+ # CMAKE_C_FLAGS (which carries -target arm64-apple-ios15.0) to configure.
+ old='set (EXTRA_CFLAGS "${EXTRA_CFLAGS} -isysroot ${CMAKE_OSX_SYSROOT} ")'
+ assert old in text,'unicorn extra cflags sysroot not found'
+ text=text.replace(old,'set (EXTRA_CFLAGS "${EXTRA_CFLAGS} -isysroot ${CMAKE_OSX_SYSROOT} ${CMAKE_C_FLAGS} ")')
+ cmakelists.write_text(text)
  auth_options=[];go_options=[]
  for sdk,target in [('iphoneos','arm64-apple-ios15.0'),('iphonesimulator','arm64-apple-ios15.0-simulator')]:
   dest=w/sdk;dest.mkdir(exist_ok=True)
@@ -90,7 +100,10 @@ def main():
   # sysroot; on an x86_64 host that probe fails, CONFIG_INT128 stays unset,
   # and int128.h then typedefs the struct over clang's builtin __int128_t.
   # The arm64 iOS target always has __int128, so define it explicitly.
-  run('cmake','-S',unicorn,'-B',dest/'unicorn',*flags,f'-DCMAKE_C_FLAGS=-target {target} -DCONFIG_INT128=1','-DUNICORN_ARCH=aarch64','-DUNICORN_BUILD_TESTS=OFF','-DUNICORN_INSTALL=OFF')
+  # CONFIG_POSIX/CONFIG_DARWIN likewise: define explicitly as a belt-and-
+  # braces in case configure still fails to emit them on an x86_64 host
+  # (identical redefinition if config-host.h already defines them).
+  run('cmake','-S',unicorn,'-B',dest/'unicorn',*flags,f'-DCMAKE_C_FLAGS=-target {target} -DCONFIG_INT128=1 -DCONFIG_POSIX=1 -DCONFIG_DARWIN=1','-DUNICORN_ARCH=aarch64','-DUNICORN_BUILD_TESTS=OFF','-DUNICORN_INSTALL=OFF')
   run('cmake','--build',dest/'unicorn','-j6')
   run('go','build','-trimpath','-ldflags=-s -w','-buildmode=c-archive','-o',dest/'libipatool-go.a','./ipalabbridge',cwd=go,env=env)
   run('xcrun','libtool','-static','-o',dest/'libipatool.a',dest/'libipatool-go.a',dest/'unicorn/libunicorn.a')
