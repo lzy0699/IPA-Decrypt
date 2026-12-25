@@ -46,6 +46,13 @@ def main():
  run('go','test','-run','^(TestSAPFailureStages|TestBundledAssetFailureStages|TestIOSAcquireDiagnostics)$','./ipalabbridge',cwd=go)
  with tarfile.open(BASE/'Tools/ipatool/unicorn/unicorn-2.1.4.tgz') as t:t.extractall(w,filter='data')
  unicorn=w/'unicorn-2.1.4';run(sys.executable,ROOT/'scripts/prepare-unicorn-ios.py',unicorn,'--engine',a.engine)
+ # Unicorn's CMake probes the host compiler without our -target flag, so on an
+ # x86_64 build host it adds -m64/-mcx16, which clang rejects for arm64 iOS.
+ # The TCI patch already forces the tci backend; drop the x86 host flags in
+ # this disposable copy (the target here is always arm64 iOS).
+ cmakelists=unicorn/'CMakeLists.txt';text=cmakelists.read_text()
+ assert 'set(UNICORN_CFLAGS -m64 -mcx16)' in text,'unicorn host flags not found'
+ cmakelists.write_text(text.replace('set(UNICORN_CFLAGS -m64 -mcx16)','set(UNICORN_CFLAGS)').replace(' -m64")','")'))
  auth_options=[];go_options=[]
  for sdk,target in [('iphoneos','arm64-apple-ios15.0'),('iphonesimulator','arm64-apple-ios15.0-simulator')]:
   dest=w/sdk;dest.mkdir(exist_ok=True)
