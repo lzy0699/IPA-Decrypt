@@ -21,6 +21,10 @@ def main():
  shutil.copyfile(BASE/'Tools/ipatool/dynamic_code_support.h',go/'ipalabbridge/dynamic_code_support.h')
  for test in (BASE/'Tools/ipatool/tests').glob('*_test.go'):
   shutil.copyfile(test,go/'ipalabbridge'/test.name)
+ if not (go/'internal/store/profile/data_generated.go').exists():
+  # The precomputed Store profile is excluded from the source export; regenerate
+  # it in this disposable copy from the pinned Apple restore image.
+  run('go','run','./internal/store/profilegen/cmd/profilegen',cwd=go)
  run('go','test','-run','^(TestSAPFailureStages|TestBundledAssetFailureStages|TestIOSAcquireDiagnostics)$','./ipalabbridge',cwd=go)
  with tarfile.open(BASE/'Tools/ipatool/unicorn/unicorn-2.1.4.tgz') as t:t.extractall(w,filter='data')
  unicorn=w/'unicorn-2.1.4';run(sys.executable,ROOT/'scripts/prepare-unicorn-ios.py',unicorn,'--engine',a.engine)
