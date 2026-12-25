@@ -1,0 +1,131 @@
+# iOS 15.0 build for IPA-Decrypt (fork-only workflow, add manually via GitHub web UI).
+# Builds with PLACEHOLDER runtime assets: the resulting IPA is NOT usable as-is.
+# Real AppleStoreAssets.zip + NativeStoreRuntime files must be reinjected locally
+# from the official unsigned IPA before signing/installing. Never commit those assets.
+name: iOS 15 build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish the placeholder-assets IPA to
+        required: true
+        default: ios15-1.1.6
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios15-build
+  cancel-in-progress: false
+
+jobs:
+  build-ios15:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Show toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version || true
+          python3 --version
+          uname -m
+
+      - name: Set up pinned Go toolchain
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: apps/macos/ThirdPartySource/ipatool/go.mod
+          cache: true
+          cache-dependency-path: apps/macos/ThirdPartySource/ipatool/go.sum
+
+      - name: Ensure cmake and ninja
+        run: |
+          command -v cmake >/dev/null 2>&1 || brew install cmake
+          command -v ninja >/dev/null 2>&1 || brew install ninja
+          go version
+          cmake --version
+          ninja --version
+
+      - name: Create placeholder runtime assets (never commit real assets)
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          app = Path("apps/ios/App")
+          # Placeholder AppleStoreAssets.zip: only needs to exist as a bundle resource
+          # for xcodebuild. The real archive is reinjected locally after download.
+          with zipfile.ZipFile(app / "AppleStoreAssets.zip", "w") as z:
+              z.writestr("PLACEHOLDER.txt", "placeholder - reinject real assets locally\n")
+          # Placeholder NativeStoreRuntime files missing from the source tree.
+          runtime = app / "NativeStoreRuntime"
+          for name in ["sap.wasm", "unicorn_x86.js", "crypto-api.mjs",
+                       "crypto-worker.js", "amd-generator.mjs", "state-store.mjs"]:
+              (runtime / name).write_bytes(b"")
+          print("placeholder assets created")
+          PY
+          ls -la apps/ios/App/AppleStoreAssets.zip apps/ios/App/NativeStoreRuntime/
+
+      - name: Build native libraries for iOS 15.0
+        run: python3 scripts/build-native-ios.py --work .build-work/native-ios
+
+      - name: Verify native xcframeworks exist
+        run: |
+          ls -la apps/ios/Vendor/AppleAuth/Artifacts/apple_auth.xcframework
+          ls -la apps/ios/Vendor/IPAToolCore/IPAToolCore.xcframework
+
+      # The repo ships no shared .xcscheme, so build the target directly instead
+      # of -scheme IPALab (which fails on a fresh checkout without Xcode autocreation).
+      # Bypasses scripts/build.sh, whose prepare-store-assets.py --check would
+      # (correctly) reject the placeholder AppleStoreAssets.zip.
+      - name: Build iOS app (unsigned, Release, iphoneos)
+        run: |
+          xcodebuild \
+            -project apps/ios/IPALab.xcodeproj \
+            -target IPALab \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/.build-work/ios/Build/Products" \
+            OBJROOT="$PWD/.build-work/ios/Build/Intermediates" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA and verify MinimumOSVersion
+        run: |
+          set -euo pipefail
+          APP="$(find .build-work/ios -name 'IPADecrypt.app' -type d | head -n 1)"
+          echo "app: $APP"
+          test -n "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          MINOS="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")"
+          if [ "$MINOS" != "15.0" ]; then
+            echo "ERROR: MinimumOSVersion is $MINOS, expected 15.0" >&2
+            exit 1
+          fi
+          otool -l "$APP/IPADecrypt" | grep -A 4 LC_BUILD_VERSION || true
+          ls -la "$APP" "$APP/NativeStoreRuntime"
+          rm -rf Payload dist
+          mkdir -p Payload dist
+          cp -R "$APP" Payload/
+          IPA="IPA-Decrypt-iOS-1.1.6-ios15-placeholder-assets-unsigned.ipa"
+          zip -r -y "dist/$IPA" Payload >/dev/null
+          (cd dist && shasum -a 256 "$IPA" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Publish placeholder-assets IPA to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          NOTES="iOS 15.0 build with PLACEHOLDER runtime assets - NOT directly usable. Reinject AppleStoreAssets.zip and NativeStoreRuntime files from the official unsigned IPA locally, then sign."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "IPA-Decrypt iOS 15.0 (placeholder assets)" --notes "$NOTES"
+          fi
