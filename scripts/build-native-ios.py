@@ -4,7 +4,17 @@ import argparse,os,shutil,subprocess,sys,tarfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/'apps/ios';SOURCE=ROOT/'apps/macos/ThirdPartySource'
-def run(*args,**kw):subprocess.run([str(x) for x in args],check=True,**kw)
+def run(*args,**kw):
+ cmd=[str(x) for x in args]
+ print('::notice::RUN '+' '.join(cmd),flush=True)
+ p=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,**kw)
+ tail=[]
+ for line in p.stdout:
+  sys.stdout.write(line);tail.append(line.rstrip());tail=tail[-40:]
+ if p.wait():
+  msg='FAILED '+' '.join(cmd)+' :: '+' | '.join(tail)
+  print('::error::'+msg.replace('%','%25').replace('\r','%0D').replace('\n','%0A')[:6000],flush=True)
+  raise SystemExit(p.returncode)
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--work',type=Path,required=True);p.add_argument('--engine',choices=['tci','native'],default='tci');a=p.parse_args();w=a.work.resolve();w.mkdir(parents=True,exist_ok=True)
  run(sys.executable,ROOT/'scripts/verify-dependencies.py')
