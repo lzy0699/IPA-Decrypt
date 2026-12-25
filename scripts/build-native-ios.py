@@ -8,11 +8,12 @@ def run(*args,**kw):
  cmd=[str(x) for x in args]
  print('::notice::RUN '+' '.join(cmd),flush=True)
  p=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,**kw)
- tail=[]
+ tail=[];errs=[]
  for line in p.stdout:
   sys.stdout.write(line);tail.append(line.rstrip());tail=tail[-40:]
+  if 'error:' in line or 'FAILED:' in line: errs.append(line.rstrip());errs=errs[-25:]
  if p.wait():
-  msg='FAILED '+' '.join(cmd)+' :: '+' | '.join(tail)
+  msg='FAILED '+' '.join(cmd)+' :: '+' | '.join(errs+tail[-10:])
   print('::error::'+msg.replace('%','%25').replace('\r','%0D').replace('\n','%0A')[:6000],flush=True)
   raise SystemExit(p.returncode)
 def main():
@@ -86,4 +87,14 @@ def main():
   artifact.parent.mkdir(parents=True,exist_ok=True)
   run('xcodebuild','-create-xcframework',*options,'-output',artifact)
  print('iOS device and simulator native libraries rebuilt from locked snapshots')
+ if os.environ.get('IPA_SKIP_APP_BUILD')!='1':
+  # Build the app here too so xcodebuild failures surface through run()'s
+  # ::error:: annotation (the workflow's own xcodebuild step only reports
+  # exit code 65 in annotations). Same SYMROOT/OBJROOT as the workflow, so
+  # its step reuses this build when it succeeds.
+  run('xcodebuild','-project',ROOT/'apps/ios/IPALab.xcodeproj','-target','IPALab',
+      '-configuration','Release','-sdk','iphoneos',
+      f'SYMROOT={ROOT}/.build-work/ios/Build/Products',
+      f'OBJROOT={ROOT}/.build-work/ios/Build/Intermediates',
+      'CODE_SIGNING_ALLOWED=NO','CODE_SIGNING_REQUIRED=NO','build')
 if __name__=='__main__':main()
