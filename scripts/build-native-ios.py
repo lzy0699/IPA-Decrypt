@@ -61,6 +61,13 @@ def main():
  configure=unicorn/'qemu/configure';text=configure.read_text()
  assert 'QEMU_CFLAGS="-arch x86_64 $QEMU_CFLAGS"' in text,'unicorn configure arch flags not found'
  configure.write_text(text.replace('QEMU_CFLAGS="-arch x86_64 $QEMU_CFLAGS"','QEMU_CFLAGS="$QEMU_CFLAGS"').replace('QEMU_LDFLAGS="-arch x86_64 $QEMU_LDFLAGS"','QEMU_LDFLAGS="$QEMU_LDFLAGS"'))
+ # Unicorn's CMakeLists also forces CMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+ # on APPLE hosts (unless ARCHFLAGS is set), overriding our arm64 cache value
+ # and adding -arch x86_64 to every compile; against the iPhoneOS sysroot
+ # that hides sys/mman.h declarations (mprotect/PROT_*). Force arm64 only.
+ text=cmakelists.read_text()
+ assert 'set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64")' in text,'unicorn osx architectures not found'
+ cmakelists.write_text(text.replace('set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64")','set(CMAKE_OSX_ARCHITECTURES "arm64")'))
  auth_options=[];go_options=[]
  for sdk,target in [('iphoneos','arm64-apple-ios15.0'),('iphonesimulator','arm64-apple-ios15.0-simulator')]:
   dest=w/sdk;dest.mkdir(exist_ok=True)
