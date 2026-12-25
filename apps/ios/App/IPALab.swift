@@ -582,28 +582,7 @@ import UniformTypeIdentifiers
         let actualSize = job.originalDigest?.sizeBytes
             ?? original.flatMap { (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) }
         let neutral = Color(uiColor: .secondaryLabel)
-        HistoryTagFlowLayout(spacing: 6) {
-            HistoryMetaTag(icon: statusIcon(job.state), text: L10n.text(job.state.title),
-                           tint: historyStateTint(job.state), fill: historyStateTint(job.state).opacity(0.10))
-            HistoryMetaTag(icon: historySourceIcon(job.source), text: L10n.text(job.source),
-                           tint: historySourceTint(job.source), fill: historySourceTint(job.source).opacity(0.10))
-            if let version = job.versionTitle {
-                HistoryMetaTag(icon: "cube", text: "v" + version, tint: neutral)
-                    .accessibilityLabel(L10n.format("App 版本 {0}", [L10n.text(version)]))
-            }
-            if let version = job.version {
-                HistoryMetaTag(icon: "number", text: "ID " + version, tint: neutral)
-                    .accessibilityLabel(L10n.format("版本 ID {0}", [L10n.value(version)]))
-            }
-            if let account = job.credentialOwner {
-                HistoryMetaTag(icon: "person.crop.circle", text: L10n.text(account), tint: neutral)
-            }
-            if let actualSize {
-                let formatted = ByteCountFormatter.string(fromByteCount: actualSize, countStyle: .file)
-                HistoryMetaTag(icon: "shippingbox", text: formatted, tint: neutral)
-                    .accessibilityLabel(L10n.text("原始包大小") + " " + formatted)
-            }
-        }
+        HistoryTagFlowLayout(spacing: 6, tags: historyTags(job, actualSize: actualSize, neutral: neutral))
         if original != nil {
             if let digest = job.originalDigest {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -624,6 +603,32 @@ import UniformTypeIdentifiers
                 }
             }
         }
+    }
+
+    private func historyTags(_ job: LocalJob, actualSize: Int64?, neutral: Color) -> [AnyView] {
+        var tags: [AnyView] = [
+            AnyView(HistoryMetaTag(icon: statusIcon(job.state), text: L10n.text(job.state.title),
+                                   tint: historyStateTint(job.state), fill: historyStateTint(job.state).opacity(0.10))),
+            AnyView(HistoryMetaTag(icon: historySourceIcon(job.source), text: L10n.text(job.source),
+                                   tint: historySourceTint(job.source), fill: historySourceTint(job.source).opacity(0.10)))
+        ]
+        if let version = job.versionTitle {
+            tags.append(AnyView(HistoryMetaTag(icon: "cube", text: "v" + version, tint: neutral)
+                .accessibilityLabel(L10n.format("App 版本 {0}", [L10n.text(version)]))))
+        }
+        if let version = job.version {
+            tags.append(AnyView(HistoryMetaTag(icon: "number", text: "ID " + version, tint: neutral)
+                .accessibilityLabel(L10n.format("版本 ID {0}", [L10n.value(version)]))))
+        }
+        if let account = job.credentialOwner {
+            tags.append(AnyView(HistoryMetaTag(icon: "person.crop.circle", text: L10n.text(account), tint: neutral)))
+        }
+        if let actualSize {
+            let formatted = ByteCountFormatter.string(fromByteCount: actualSize, countStyle: .file)
+            tags.append(AnyView(HistoryMetaTag(icon: "shippingbox", text: formatted, tint: neutral)
+                .accessibilityLabel(L10n.text("原始包大小") + " " + formatted)))
+        }
+        return tags
     }
 
     private func historySourceIcon(_ source: String) -> String {
@@ -1826,48 +1831,56 @@ private struct SharedIPA: UIViewControllerRepresentable {
     }
 }
 
-private struct HistoryTagFlowLayout: Layout {
+// iOS 15 replacement for the iOS 16 Layout-protocol flow layout: wrapping
+// tag rows via alignment guides, measured with a background GeometryReader.
+private struct HistoryTagFlowLayout: View {
     var spacing: CGFloat = 6
-    private struct Row { var indices: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+    let tags: [AnyView]
+    @State private var totalHeight: CGFloat = .zero
 
-    private func rows(for subviews: Subviews, width: CGFloat) -> [Row] {
-        var result: [Row] = []
-        var current = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            let proposed = current.indices.isEmpty ? size.width : current.width + spacing + size.width
-            if !current.indices.isEmpty && proposed > width {
-                result.append(current)
-                current = Row()
-            }
-            current.indices.append(index)
-            current.width = current.indices.count == 1 ? size.width : current.width + spacing + size.width
-            current.height = max(current.height, size.height)
+    var body: some View {
+        GeometryReader { geometry in
+            generateContent(in: geometry)
         }
-        if !current.indices.isEmpty { result.append(current) }
-        return result
+        .frame(height: totalHeight)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let available = proposal.width ?? .infinity
-        let rows = rows(for: subviews, width: available)
-        let height = rows.reduce(CGFloat.zero) { $0 + $1.height } + CGFloat(max(0, rows.count - 1)) * spacing
-        let idealWidth = rows.map(\.width).max() ?? 0
-        return CGSize(width: available.isFinite ? available : idealWidth, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in rows(for: subviews, width: bounds.width) {
-            var x = bounds.minX
-            for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: y), anchor: .topLeading,
-                                      proposal: ProposedViewSize(width: size.width, height: size.height))
-                x += size.width + spacing
+    private func generateContent(in geometry: GeometryProxy) -> some View {
+        var width = CGFloat.zero
+        var height = CGFloat.zero
+        return ZStack(alignment: .topLeading) {
+            ForEach(tags.indices, id: \.self) { index in
+                tags[index]
+                    .padding(.trailing, spacing)
+                    .padding(.bottom, spacing)
+                    .alignmentGuide(.leading) { dimension in
+                        if abs(width - dimension.width) > geometry.size.width {
+                            width = 0
+                            height -= dimension.height
+                        }
+                        let result = width
+                        if index == tags.count - 1 {
+                            width = 0
+                        } else {
+                            width -= dimension.width
+                        }
+                        return result
+                    }
+                    .alignmentGuide(.top) { _ in
+                        let result = height
+                        if index == tags.count - 1 {
+                            height = 0
+                        }
+                        return result
+                    }
             }
-            y += row.height + spacing
         }
+        .background(GeometryReader { proxy -> Color in
+            DispatchQueue.main.async {
+                totalHeight = proxy.size.height
+            }
+            return Color.clear
+        })
     }
 }
 
