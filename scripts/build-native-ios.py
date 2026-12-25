@@ -33,7 +33,15 @@ def main():
   shutil.copyfile(test,go/'ipalabbridge'/test.name)
  if not (go/'internal/store/profile/data_generated.go').exists():
   # The precomputed Store profile is excluded from the source export; regenerate
-  # it in this disposable copy from the pinned Apple restore image.
+  # it in this disposable copy from the pinned Apple restore image. The guest
+  # runs under a per-instruction Go hook, so on x86 hosts emulating arm64 a
+  # single bootstrap call can exceed the 30s wall-clock bound while staying
+  # well within the instruction bound; relax only the time bound in the copy
+  # and keep the 20M instruction cap as the termination guard.
+  vm=go/'internal/store/profilegen/vm.go';text=vm.read_text()
+  old='StartBounded(entry, bootReturn, 30*time.Second, 20_000_000)'
+  assert old in text,'profilegen timeout call not found'
+  vm.write_text(text.replace(old,'StartBounded(entry, bootReturn, 600*time.Second, 20_000_000)'))
   run('go','run','./internal/store/profilegen/cmd/profilegen',cwd=go)
  run('go','test','-run','^(TestSAPFailureStages|TestBundledAssetFailureStages|TestIOSAcquireDiagnostics)$','./ipalabbridge',cwd=go)
  with tarfile.open(BASE/'Tools/ipatool/unicorn/unicorn-2.1.4.tgz') as t:t.extractall(w,filter='data')
