@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   build-ios15:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
