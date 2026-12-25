@@ -71,7 +71,11 @@ def main():
   auth_options+=['-library',dest/'libapple_auth.a','-headers',headers]
   sdkroot=subprocess.check_output(['xcrun','--sdk',sdk,'--show-sdk-path'],text=True).strip();cc=subprocess.check_output(['xcrun','--sdk',sdk,'--find','clang'],text=True).strip()
   env=dict(os.environ,SDKROOT=sdkroot,CC=cc,CGO_CFLAGS=f'-target {target} -isysroot {sdkroot}',CGO_LDFLAGS=f'-target {target} -isysroot {sdkroot}',CGO_ENABLED='1',GOOS='ios',GOARCH='arm64')
-  run('cmake','-S',unicorn,'-B',dest/'unicorn',*flags,f'-DCMAKE_C_FLAGS=-target {target}','-DUNICORN_ARCH=aarch64','-DUNICORN_BUILD_TESTS=OFF','-DUNICORN_INSTALL=OFF')
+  # qemu/configure probes __int128 with the host compiler plus the iPhoneOS
+  # sysroot; on an x86_64 host that probe fails, CONFIG_INT128 stays unset,
+  # and int128.h then typedefs the struct over clang's builtin __int128_t.
+  # The arm64 iOS target always has __int128, so define it explicitly.
+  run('cmake','-S',unicorn,'-B',dest/'unicorn',*flags,f'-DCMAKE_C_FLAGS=-target {target} -DCONFIG_INT128=1','-DUNICORN_ARCH=aarch64','-DUNICORN_BUILD_TESTS=OFF','-DUNICORN_INSTALL=OFF')
   run('cmake','--build',dest/'unicorn','-j6')
   run('go','build','-trimpath','-ldflags=-s -w','-buildmode=c-archive','-o',dest/'libipatool-go.a','./ipalabbridge',cwd=go,env=env)
   run('xcrun','libtool','-static','-o',dest/'libipatool.a',dest/'libipatool-go.a',dest/'unicorn/libunicorn.a')
