@@ -105,24 +105,21 @@ import UniformTypeIdentifiers
 
     var body: some View {
         TabView(selection: $page) {
-            NavigationStack {
+            NavigationView {
                 acquisition
                     .navigationTitle(L10n.text("获取 IPA"))
-                    .navigationDestination(for: AppSelection.self) { selection in
-                        AppDetailView(model: model, selection: selection,
-                            onDownload: { startDownload($0) }, onVersions: { requestVersions($0) },
-                            onAcquire: { requestLicense($0, job: nil) })
-                    }
                     .toolbar { accountToolbar }
             }
+            .navigationViewStyle(.stack)
             .tabItem { Label(L10n.text("获取 IPA"), systemImage: "arrow.down.circle.fill") }
             .tag(0)
 
-            NavigationStack {
+            NavigationView {
                 history
                     .navigationTitle(L10n.text("处理记录"))
                     .toolbar { accountToolbar }
             }
+            .navigationViewStyle(.stack)
             .tabItem { Label(L10n.text("处理记录"), systemImage: "clock.fill") }
             .tag(1)
         }
@@ -238,7 +235,7 @@ import UniformTypeIdentifiers
     }
 
     private var accountToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItem(placement: .navigationBarTrailing) {
             Button(L10n.text("Apple 账户"), systemImage: "person.crop.circle") {
                 accountsFor = flow == .beta ? .beta : .store
             }.disabled(busy)
@@ -280,7 +277,6 @@ import UniformTypeIdentifiers
             }
         }
         .listStyle(.insetGrouped)
-        .scrollDismissesKeyboard(.interactively)
     }
 
     @ViewBuilder private var storeSection: some View {
@@ -329,7 +325,11 @@ import UniformTypeIdentifiers
                 }
                 ForEach(results) { app in LocalizedScope {
                     HStack(spacing: 10) {
-                        NavigationLink(value: AppSelection(app: app, country: model.country)) { AppListingLabel(app: app) }
+                        NavigationLink {
+                            AppDetailView(model: model, selection: AppSelection(app: app, country: model.country),
+                                onDownload: { startDownload($0) }, onVersions: { requestVersions($0) },
+                                onAcquire: { requestLicense($0, job: nil) })
+                        } label: { AppListingLabel(app: app) }
                         Button { startDownload(app) } label: {
                             Image(systemName: "arrow.down.circle").font(.title2).frame(width: 44, height: 44)
                         }.buttonStyle(.borderless).accessibilityLabel(L10n.format("下载最新版，{0}", [String(describing: app.trackName)])).disabled(busy)
@@ -457,7 +457,6 @@ import UniformTypeIdentifiers
         }
         .listStyle(.insetGrouped)
         .searchable(text: $historyQuery, prompt: "搜索名称、版本或 Bundle ID")
-        .scrollDismissesKeyboard(.interactively)
         .onChange(of: historyQuery) { _ in historyPage = 1 }
         .onChange(of: historyFilter) { _ in historyPage = 1 }
         .onChange(of: visibleJobs.count) { _ in historyPage = min(max(1, historyPage), historyPageCount) }
@@ -933,7 +932,7 @@ private struct DownloadProgressView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 AppLanguagePicker()
                 Picker(L10n.text("服务"), selection: $betaSelected) {
@@ -969,18 +968,19 @@ private struct DownloadProgressView: View {
                     NavigationLink {
                         RegionPicker(model: model)
                     } label: {
-                        LabeledContent(L10n.text("搜索地区"), value: L10n.text(Storefronts.name(model.country)))
+                        HStack { Text(L10n.text("搜索地区")); Spacer(); Text(L10n.text(Storefronts.name(model.country))).foregroundStyle(.secondary) }
                     }.disabled(signingIn || model.action != nil)
                 }
                 }
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                    Section { LabeledContent(L10n.text("IPA 解密"), value: L10n.text(version)).foregroundStyle(.secondary) }
+                    Section { HStack { Text(L10n.text("IPA 解密")); Spacer(); Text(L10n.text(version)) }.foregroundStyle(.secondary) }
                 }
             }
             .navigationTitle(L10n.text("Apple 账户")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("关闭")) { dismiss() }.disabled(signingIn) } }
             .interactiveDismissDisabled(signingIn)
         }
+        .navigationViewStyle(.stack)
         .tint(Color(uiColor: .systemBlue))
         .task(id: betaSelected) {
             if !betaSelected, model.storeNeedsReauth {
@@ -1219,7 +1219,7 @@ private struct DownloadProgressView: View {
     @State private var selectedPhone: Int64?
     @State private var lastSMSPhone: Int64?
     var body: some View {
-            NavigationStack {
+            NavigationView {
                 Form {
                     if model.pickingBetaPhone {
                         betaPhoneChoices
@@ -1241,7 +1241,7 @@ private struct DownloadProgressView: View {
                     if model.storeCodeDelivery { codeDeliveryOptions }
                 }.navigationTitle(L10n.text("双重认证")).navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("取消")) { model.finishCode(nil) } } }
-            }.presentationDetents([.large])
+            }.navigationViewStyle(.stack)
     }
     private var codeDeliveryOptions: some View {
         Section(L10n.text("没有收到验证码？")) {
@@ -1361,7 +1361,7 @@ private struct SharedIPA: UIViewControllerRepresentable {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 if let targetJob {
                     Section(L10n.text("用于此 IPA")) {
@@ -1417,6 +1417,7 @@ private struct SharedIPA: UIViewControllerRepresentable {
             .navigationTitle(L10n.text("FairPlay 凭据")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("完成")) { dismiss() } } }
         }
+        .navigationViewStyle(.stack)
         .tint(Color(uiColor: .systemBlue))
         .nativeFileImporter(isPresented: $importing) { url in
             if let url { importCredential(url) }
@@ -1529,7 +1530,7 @@ private struct SharedIPA: UIViewControllerRepresentable {
                     }
                     Button(L10n.text("复制十六进制"), systemImage: "doc.on.doc") { UIPasteboard.general.string = group.records[0].hex; status = "已复制 32 位十六进制凭据。"; failed = false }
                     Button(L10n.text("导出 credential.bin"), systemImage: "square.and.arrow.up") { export(group.data) }
-                    LabeledContent(L10n.text("SHA-256 短指纹"), value: L10n.text(group.fingerprint)).font(.footnote.monospaced())
+                    HStack { Text(L10n.text("SHA-256 短指纹")); Spacer(); Text(L10n.text(group.fingerprint)).foregroundStyle(.secondary) }.font(.footnote.monospaced())
                     Text(L10n.text("指纹用于识别内容，不是凭据本身。十六进制文本与 credential.bin 保存相同的 16 字节数据。")).font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
@@ -1539,7 +1540,7 @@ private struct SharedIPA: UIViewControllerRepresentable {
                             ForEach(model.credentialOwners, id: \.self) { owner in LocalizedScope {
                                 Button(L10n.text(owner)) { attempt { try model.moveCredential(record.id, to: owner) } }
                              }}
-                        } label: { LabeledContent(L10n.text("账户标签"), value: L10n.text(record.owner ?? "未绑定")) }
+                        } label: { HStack { Text(L10n.text("账户标签")); Spacer(); Text(L10n.text(record.owner ?? "未绑定")).foregroundStyle(.secondary) } }
                      }}
                     if !model.credentialOwners.isEmpty {
                         Menu(L10n.text("添加账户标签"), systemImage: "person.badge.plus") {
@@ -1552,7 +1553,7 @@ private struct SharedIPA: UIViewControllerRepresentable {
                 Section(L10n.text("来源信息")) {
                     ForEach(group.origins, id: \.self) { localizedItem in LocalizedScope { Text(L10n.text(localizedItem)).font(.footnote)  }}
                     if group.origins.isEmpty { Text(L10n.text("旧版凭据未记录导入来源。")).foregroundStyle(.secondary) }
-                    if let date = group.records.compactMap(\.addedAt).min() { LabeledContent(L10n.text("首次添加"), value: L10n.text(date.formatted(.dateTime.year().month(.abbreviated).day().hour().minute().locale(L10n.locale)))) }
+                    if let date = group.records.compactMap(\.addedAt).min() { HStack { Text(L10n.text("首次添加")); Spacer(); Text(L10n.text(date.formatted(.dateTime.year().month(.abbreviated).day().hour().minute().locale(L10n.locale)))).foregroundStyle(.secondary) } }
                 }
                 Section {
                     Button(L10n.text(model.verifyingCredentials ? "正在校验…" : "校验本机 IPA"), systemImage: "checkmark.shield") { verify(group.data) }
@@ -1668,7 +1669,7 @@ private struct SharedIPA: UIViewControllerRepresentable {
         return value.allSatisfy { $0.isASCII && $0.isNumber } ? value : nil
     }
     var body: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 Section {
                     AppListingLabel(app: app)
@@ -1721,7 +1722,9 @@ private struct SharedIPA: UIViewControllerRepresentable {
                     names[selection] = name
                 }
             }
-        }.tint(Color(uiColor: .systemBlue))
+        }
+        .navigationViewStyle(.stack)
+        .tint(Color(uiColor: .systemBlue))
     }
 
     private func load() async {
@@ -1752,9 +1755,10 @@ private struct SharedIPA: UIViewControllerRepresentable {
     @State private var link: URL?
     @State private var message: String?
     @State private var copied = false
+    @State private var sharingLink = false
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Section {
                     Text(file.lastPathComponent).font(.headline)
@@ -1768,7 +1772,8 @@ private struct SharedIPA: UIViewControllerRepresentable {
                             UIPasteboard.general.string = link.absoluteString
                             copied = true
                         }
-                        ShareLink(item: link) { Label(L10n.text("发送地址"), systemImage: "square.and.arrow.up") }
+                        Button { sharingLink = true } label: { Label(L10n.text("发送地址"), systemImage: "square.and.arrow.up") }
+                            .sheet(isPresented: $sharingLink) { SharedIPA(file: link) }
                     }
                 } else if server != nil {
                     ProgressView(L10n.text("正在开启网页下载…"))
@@ -1783,6 +1788,7 @@ private struct SharedIPA: UIViewControllerRepresentable {
             .navigationTitle(L10n.text("网页下载")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("关闭")) { dismiss() } } }
         }
+        .navigationViewStyle(.stack)
         .tint(Color(uiColor: .systemBlue))
         .onDisappear { stop() }
         .onChange(of: phase) { value in

@@ -46,6 +46,16 @@ struct AppListingLabel: View {
 
 private struct ScreenshotSelection: Identifiable { let url: URL; var id: URL { url } }
 
+#if os(iOS)
+private struct StoreLinkShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+#endif
+
 @MainActor struct AppDetailView: View {
     @ObservedObject private var interfaceLanguage = InterfaceLanguagePreferences.shared
     @ObservedObject var model: LocalLab
@@ -61,6 +71,7 @@ private struct ScreenshotSelection: Identifiable { let url: URL; var id: URL { u
     @State private var expandedNotes = false
     @State private var viewing: ScreenshotSelection?
     @State private var tabletPreviews = false
+    @State private var sharingStoreLink = false
     private var transferBusy: Bool {
         #if os(macOS)
         false
@@ -141,10 +152,19 @@ private struct ScreenshotSelection: Identifiable { let url: URL; var id: URL { u
                     }.font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button(L10n.text("下载 IPA")) { onDownload(app) }.buttonStyle(.borderedProminent)
+                        #if os(iOS)
+                        Button { sharingStoreLink = true } label: {
+                            Image(systemName: "square.and.arrow.up").frame(minWidth: 30, minHeight: 30)
+                        }
+                        #else
                         ShareLink(item: storeURL) {
                             Image(systemName: "square.and.arrow.up").frame(minWidth: 30, minHeight: 30)
                         }
+                        #endif
                         .buttonStyle(.bordered)
+                        #if os(iOS)
+                        .sheet(isPresented: $sharingStoreLink) { StoreLinkShareSheet(url: storeURL) }
+                        #endif
                         .help(L10n.text("分享商店链接"))
                         .accessibilityLabel(L10n.text("分享商店链接"))
                         Menu {

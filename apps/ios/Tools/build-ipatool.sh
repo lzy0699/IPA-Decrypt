@@ -45,16 +45,16 @@ build() (
     export CGO_LDFLAGS="$CGO_CFLAGS" CGO_ENABLED=1 GOOS=ios GOARCH=arm64
     ARCHFLAGS="-arch arm64" cmake -S "$unicorn" -B "$dest/unicorn" -G Ninja \
         -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdkroot" \
-        -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+        -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
         -DCMAKE_C_FLAGS="-target $target" -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_SHARED_LIBS=OFF -DUNICORN_ARCH=aarch64 -DUNICORN_BUILD_TESTS=OFF -DUNICORN_INSTALL=OFF
     cmake --build "$dest/unicorn" --parallel 6
     go build -trimpath -ldflags="-s -w" -buildmode=c-archive -o "$dest/libipatool-go.a" ./ipalabbridge
     xcrun libtool -static -o "$dest/libipatool.a" "$dest/libipatool-go.a" "$dest/unicorn/libunicorn.a"
 )
-build iphoneos arm64-apple-ios16.0 &
+build iphoneos arm64-apple-ios15.0 &
 device=$!
-build iphonesimulator arm64-apple-ios16.0-simulator &
+build iphonesimulator arm64-apple-ios15.0-simulator &
 simulator=$!
 wait "$device"
 wait "$simulator"

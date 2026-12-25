@@ -126,7 +126,7 @@ final class LANShareServer {
         switch parts[1] {
         case path:
             let page = """
-            <!doctype html><html lang="\(L10n.locale.language.languageCode?.identifier ?? "en")"><meta charset="utf-8">
+            <!doctype html><html lang="\(L10n.locale.languageCode ?? "en")"><meta charset="utf-8">
             <meta name="viewport" content="width=device-width,initial-scale=1">
             <title>\(L10n.text("IPA 解密 下载"))</title>
             <style>body{font:1rem system-ui;margin:10vh auto;padding:0 1.5rem;max-width:30rem;color:#211c40}a{display:inline-block;padding:.85rem 1.2rem;background:#5042bd;color:white;border-radius:.6rem;text-decoration:none}</style>

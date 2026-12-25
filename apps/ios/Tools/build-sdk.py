@@ -25,7 +25,7 @@ def build(work):
     # Its first pass avoids cross-compiling optional download dependencies.
     stage = work / "upstream"
     if not (stage / "iphonesimulator/dependencies/lib/libmbedcrypto.a").is_file():
-        run("python3", source / "tools/build_apple.py", "--with-client", "--deployment-target", "16.0",
+        run("python3", source / "tools/build_apple.py", "--with-client", "--deployment-target", "15.0",
             "--output", stage)
     shutil.copyfile(BASE / "Tools/download_apple.mm", source / "src/client/download_apple.mm")
     shutil.copyfile(BASE / "Tools/sms_challenge.hpp", source / "src/client/sms_challenge.hpp")
@@ -53,7 +53,7 @@ def build(work):
         folder = work / sdk
         prefix = folder / "libzip-install"
         sdk_flags = ["-G", "Ninja", "-DCMAKE_SYSTEM_NAME=iOS", f"-DCMAKE_OSX_SYSROOT={sdk}",
-            "-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=16.0",
+            "-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0",
             "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF"]
         run("cmake", "-S", libzip, "-B", folder / "libzip", *sdk_flags,
             "-DENABLE_COMMONCRYPTO=OFF", "-DENABLE_GNUTLS=OFF", "-DENABLE_MBEDTLS=OFF",

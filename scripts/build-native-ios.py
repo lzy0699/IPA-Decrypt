@@ -25,9 +25,9 @@ def main():
  with tarfile.open(BASE/'Tools/ipatool/unicorn/unicorn-2.1.4.tgz') as t:t.extractall(w,filter='data')
  unicorn=w/'unicorn-2.1.4';run(sys.executable,ROOT/'scripts/prepare-unicorn-ios.py',unicorn,'--engine',a.engine)
  auth_options=[];go_options=[]
- for sdk,target in [('iphoneos','arm64-apple-ios16.0'),('iphonesimulator','arm64-apple-ios16.0-simulator')]:
+ for sdk,target in [('iphoneos','arm64-apple-ios15.0'),('iphonesimulator','arm64-apple-ios15.0-simulator')]:
   dest=w/sdk;dest.mkdir(exist_ok=True)
-  flags=['-G','Ninja','-DCMAKE_SYSTEM_NAME=iOS',f'-DCMAKE_OSX_SYSROOT={sdk}','-DCMAKE_OSX_ARCHITECTURES=arm64','-DCMAKE_OSX_DEPLOYMENT_TARGET=16.0','-DCMAKE_BUILD_TYPE=Release','-DBUILD_SHARED_LIBS=OFF']
+  flags=['-G','Ninja','-DCMAKE_SYSTEM_NAME=iOS',f'-DCMAKE_OSX_SYSROOT={sdk}','-DCMAKE_OSX_ARCHITECTURES=arm64','-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0','-DCMAKE_BUILD_TYPE=Release','-DBUILD_SHARED_LIBS=OFF']
   run('cmake','-S',mb,'-B',dest/'mb',*flags,'-DENABLE_TESTING=OFF','-DENABLE_PROGRAMS=OFF','-DUSE_SHARED_MBEDTLS_LIBRARY=OFF',f'-DCMAKE_INSTALL_PREFIX={dest}/mb-install')
   run('cmake','--build',dest/'mb','--target','install','-j6')
   run('cmake','-S',SOURCE/'libzip','-B',dest/'zip',*flags,'-DENABLE_COMMONCRYPTO=OFF','-DENABLE_GNUTLS=OFF','-DENABLE_MBEDTLS=OFF','-DENABLE_OPENSSL=OFF','-DENABLE_BZIP2=OFF','-DENABLE_LZMA=OFF','-DENABLE_ZSTD=OFF','-DBUILD_TOOLS=OFF','-DBUILD_REGRESS=OFF','-DBUILD_EXAMPLES=OFF','-DBUILD_DOC=OFF',f'-DCMAKE_INSTALL_PREFIX={dest}/zip-install')
