@@ -394,6 +394,8 @@ func classify(operation string, err error) (reason, diagnostic string) {
 	var result *appstore.Error
 	failure := ""
 	hasDialog := false
+	dialogText := ""
+	customerMessage := ""
 	if errors.As(err, &result) {
 		metadata := reflect.Indirect(reflect.ValueOf(result.Metadata))
 		if metadata.IsValid() && metadata.Kind() == reflect.Struct {
@@ -404,11 +406,29 @@ func classify(operation string, err error) (reason, diagnostic string) {
 					failure = value.String()
 					diagnostic += " Apple " + failure
 				}
+				if value := data.FieldByName("CustomerMessage"); value.IsValid() && value.Kind() == reflect.String {
+					customerMessage = sanitizeAppleMessage(value.String())
+				}
 				if dialog := data.FieldByName("Dialog"); dialog.IsValid() {
 					hasDialog = !dialog.IsZero()
+					dialogText = dialogMessage(dialog)
 				}
 			}
 		}
+	}
+	// Apple often returns an account-action dialog (payment method, terms,
+	// age verification) with no numeric failureType. Surface its sanitized
+	// title/explanation instead of a bare stage name, for every operation.
+	if hasDialog {
+		if dialogText != "" {
+			diagnostic += " dialog: " + dialogText
+		} else if customerMessage != "" {
+			diagnostic += " dialog: " + customerMessage
+		}
+		return "account-action", diagnostic
+	}
+	if customerMessage != "" {
+		diagnostic += " message: " + customerMessage
 	}
 	if operation != "login" {
 		return "request", diagnostic
@@ -437,6 +457,62 @@ func classify(operation string, err error) (reason, diagnostic string) {
 		}
 		return "login", diagnostic
 	}
+}
+
+
+var (
+	appleEmailPattern = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+	appleURLPattern   = regexp.MustCompile(`https?://\S+`)
+	appleTokenPattern = regexp.MustCompile(`\b[A-Za-z0-9_\-]{24,}\b`)
+	appleDigitPattern = regexp.MustCompile(`\b[0-9]{7,}\b`)
+)
+
+// sanitizeAppleMessage makes an Apple-supplied dialog/customer message safe
+// to show in the UI: no emails, URLs, token-like strings or long digit runs,
+// collapsed whitespace, bounded length.
+func sanitizeAppleMessage(text string) string {
+	text = appleEmailPattern.ReplaceAllString(text, "[account]")
+	text = appleURLPattern.ReplaceAllString(text, "[link]")
+	text = appleTokenPattern.ReplaceAllString(text, "[redacted]")
+	text = appleDigitPattern.ReplaceAllString(text, "[number]")
+	text = strings.Join(strings.Fields(text), " ")
+	runes := []rune(text)
+	if len(runes) > 240 {
+		text = string(runes[:240]) + "…"
+	}
+	return text
+}
+
+// dialogMessage extracts message/explanation from a dialog value that may be
+// a struct (login/purchase) or a map (download), sanitized for display.
+func dialogMessage(dialog reflect.Value) string {
+	dialog = reflect.Indirect(dialog)
+	if !dialog.IsValid() {
+		return ""
+	}
+	var parts []string
+	add := func(value string) {
+		if value = sanitizeAppleMessage(value); value != "" {
+			parts = append(parts, value)
+		}
+	}
+	switch dialog.Kind() {
+	case reflect.Struct:
+		for _, field := range []string{"Message", "Explanation"} {
+			if value := dialog.FieldByName(field); value.IsValid() && value.Kind() == reflect.String {
+				add(value.String())
+			}
+		}
+	case reflect.Map:
+		for _, key := range []string{"message", "explanation"} {
+			if value := dialog.MapIndex(reflect.ValueOf(key)); value.IsValid() {
+				if text, ok := value.Interface().(string); ok {
+					add(text)
+				}
+			}
+		}
+	}
+	return strings.Join(parts, " — ")
 }
 
 //export IPAToolCall

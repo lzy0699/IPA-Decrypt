@@ -73,3 +73,54 @@ func TestIOSAcquireDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestAcquireDialogDiagnostics(t *testing.T) {
+	type dialog struct{ Message, Explanation string }
+	withDialog := func(d dialog, customer string) error {
+		var metadata struct {
+			Data struct {
+				FailureType     string
+				CustomerMessage string
+				Dialog          dialog
+			}
+		}
+		metadata.Data.Dialog = d
+		metadata.Data.CustomerMessage = customer
+		return appstore.NewErrorWithMetadata(errors.New("account action required"), metadata)
+	}
+	cases := []struct {
+		name               string
+		input              error
+		reason, diagnostic string
+	}{
+		{"dialog without code", withDialog(dialog{"Verification Required", "Tap Continue to verify your payment method."}, ""),
+			"account-action", "acquire/request dialog: Verification Required — Tap Continue to verify your payment method."},
+		{"dialog sanitizes account and link", withDialog(dialog{"Sign in", "Account private@example.invalid must agree at https://example.invalid/terms?token=SECRETSECRETSECRETSECRET"}, ""),
+			"account-action", "acquire/request dialog: Sign in — Account [account] must agree at [link]"},
+		{"customer message only", withDialog(dialog{}, "This item is not available in your country."),
+			"request", "acquire/request message: This item is not available in your country."},
+	}
+	for _, test := range cases {
+		reason, detail := classify("acquire", test.input)
+		if reason != test.reason || detail != test.diagnostic {
+			t.Fatalf("%s: got %q %q; expected %q %q", test.name, reason, detail, test.reason, test.diagnostic)
+		}
+		for _, forbidden := range []string{"example.invalid", "SECRET", "private"} {
+			if strings.Contains(detail, forbidden) {
+				t.Fatalf("%s: diagnostic leaked raw text: %q", test.name, detail)
+			}
+		}
+	}
+	// Download-style dialog arrives as a map.
+	var metadata struct {
+		Data struct {
+			FailureType string
+			Dialog      map[string]interface{}
+		}
+	}
+	metadata.Data.Dialog = map[string]interface{}{"message": "Account Locked", "explanation": "Reset the account to continue."}
+	reason, detail := classify("download", appstore.NewErrorWithMetadata(errors.New("x"), metadata))
+	if reason != "account-action" || detail != "download/request dialog: Account Locked — Reset the account to continue." {
+		t.Fatalf("map dialog: got %q %q", reason, detail)
+	}
+}

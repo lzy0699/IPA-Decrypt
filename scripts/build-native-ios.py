@@ -32,6 +32,24 @@ def main():
  shutil.copyfile(BASE/'Tools/ipatool/dynamic_code_support.h',go/'ipalabbridge/dynamic_code_support.h')
  for test in (BASE/'Tools/ipatool/tests').glob('*_test.go'):
   shutil.copyfile(test,go/'ipalabbridge'/test.name)
+ # purchaseResult has no Dialog field in the pinned snapshot, so an Apple
+ # account-action dialog (payment/terms/verification, often with no numeric
+ # failureType) is silently dropped and acquire fails with a bare stage name.
+ # Add the field and surface the dialog in this disposable copy only.
+ purchase=go/'pkg/appstore/appstore_purchase.go';text=purchase.read_text()
+ old='''type purchaseResult struct {
+\tFailureType     string `plist:"failureType,omitempty"`
+\tCustomerMessage string `plist:"customerMessage,omitempty"`'''
+ assert old in text,'purchaseResult struct not found'
+ text=text.replace(old,old+'\n\tDialog          loginDialogResult `plist:"dialog,omitempty"`')
+ old='''\tif res.Data.FailureType == FailureTypeTemporarilyUnavailable {'''
+ assert old in text,'purchase failure branches not found'
+ text=text.replace(old,'''\tif res.Data.Dialog.Message != "" || res.Data.Dialog.Explanation != "" {
+\t\treturn NewErrorWithMetadata(errors.New("account action required"), res)
+\t}
+
+'''+old,1)
+ purchase.write_text(text)
  if not (go/'internal/store/profile/data_generated.go').exists():
   # The precomputed Store profile is excluded from the source export; regenerate
   # it in this disposable copy from the pinned Apple restore image. The guest
@@ -44,7 +62,7 @@ def main():
   assert old in text,'profilegen timeout call not found'
   vm.write_text(text.replace(old,'StartBounded(entry, bootReturn, 600*time.Second, 20_000_000)'))
   run('go','run','./internal/store/profilegen/cmd/profilegen',cwd=go)
- run('go','test','-run','^(TestSAPFailureStages|TestBundledAssetFailureStages|TestIOSAcquireDiagnostics)$','./ipalabbridge',cwd=go)
+ run('go','test','-run','^(TestSAPFailureStages|TestBundledAssetFailureStages|TestIOSAcquireDiagnostics|TestAcquireDialogDiagnostics)$','./ipalabbridge',cwd=go)
  with tarfile.open(BASE/'Tools/ipatool/unicorn/unicorn-2.1.4.tgz') as t:t.extractall(w,filter='data')
  unicorn=w/'unicorn-2.1.4';run(sys.executable,ROOT/'scripts/prepare-unicorn-ios.py',unicorn,'--engine',a.engine)
  # Unicorn's CMake probes the host compiler without our -target flag, so on an
