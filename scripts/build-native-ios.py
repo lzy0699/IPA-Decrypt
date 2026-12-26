@@ -124,7 +124,9 @@ def main():
     for line in log.read_text(errors='replace').splitlines()[-40:]:
      print('error: unicorn-config.log: '+line,flush=True)
    config_target.parent.mkdir(parents=True,exist_ok=True)
-   config_target.write_text('#define TARGET_AARCH64 1\n#define TARGET_NAME "aarch64"\n#define TARGET_BASE_ARCH "arm"\n#define TARGET_ABI_DIR "aarch64"\n#define HOST_VARIANT_DIR "darwin"\n#define CONFIG_SOFTMMU 1\n')
+   # TARGET_ARM is required too: TARGET_PAGE_BITS expands to uc->... and the
+   # local `uc` declarations are guarded by #ifdef TARGET_ARM.
+   config_target.write_text('#define TARGET_AARCH64 1\n#define TARGET_ARM 1\n#define TARGET_NAME "aarch64"\n#define TARGET_BASE_ARCH "arm"\n#define TARGET_ABI_DIR "aarch64"\n#define HOST_VARIANT_DIR "darwin"\n#define CONFIG_SOFTMMU 1\n')
    config_host=dest/'unicorn/config-host.h'
    if not config_host.exists() or config_host.stat().st_size==0:
     config_host.write_text('#define CONFIG_POSIX 1\n#define CONFIG_DARWIN 1\n#define CONFIG_BSD 1\n#define CONFIG_TCG 1\n#define CONFIG_INT128 1\n#define CONFIG_POSIX_MEMALIGN 1\n#define CONFIG_MADVISE 1\n#define CONFIG_STATIC_ASSERT 1\n')
