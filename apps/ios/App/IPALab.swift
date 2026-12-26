@@ -784,7 +784,10 @@ import UniformTypeIdentifiers
         Task {
             defer { model.action = nil }
             do { try await operation() }
-            catch { model.message = model.friendly(error) }
+            catch {
+                AppLog.write("ui/failed", "action=\(title) error=\(model.friendly(error))")
+                model.message = model.friendly(error)
+            }
         }
     }
 

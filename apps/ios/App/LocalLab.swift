@@ -450,6 +450,7 @@ struct AccountBook: Codable {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         jobs[index].state = state
         jobs[index].note = note
+        AppLog.write("job/" + state.rawValue, "app=\(jobs[index].name) note=\(note ?? "-")")
         persist()
     }
 
@@ -1166,6 +1167,10 @@ struct AccountBook: Codable {
                                path: String, version: String) async throws -> StoreReply {
         let response = try await requestStore(operation, profile: profile, query: query, bundle: bundle,
                                               id: id, path: path, version: version)
+        AppLog.write("store/" + operation,
+                     "id=\(id) bundle=\(bundle) account=\(AppLog.maskedEmail(profile.email)) "
+                     + "error=\(response.error == true) reason=\(response.reason ?? "-") "
+                     + "diagnostic=\(response.diagnostic ?? "-")")
         if let index = accounts.store.firstIndex(where: { $0.id == profile.id && $0.state == profile.state }),
            response.reason == "expired" || (response.state.map { $0 != profile.state } ?? false) {
             var updated = accounts
@@ -1331,10 +1336,20 @@ struct AccountBook: Codable {
     /// Returns true when Apple reports that the account already owns the license.
     @discardableResult func acquire(_ app: AppResult) async throws -> Bool {
         guard activeProfile(beta: false) != nil else { throw LabError("请先登录 App Store。") }
-        let reply = try await sendStore("acquire", id: app.id)
-        if reply.error == true, StoreLicenseAcquisition.isAlreadyOwned(reason: reply.reason) { return true }
-        try acceptStore(reply)
-        return false
+        AppLog.write("acquire/start", "app=\(app.trackName) id=\(app.id) bundle=\(app.bundleId)")
+        do {
+            let reply = try await sendStore("acquire", id: app.id)
+            if reply.error == true, StoreLicenseAcquisition.isAlreadyOwned(reason: reply.reason) {
+                AppLog.write("acquire/already-owned", "app=\(app.trackName) id=\(app.id)")
+                return true
+            }
+            try acceptStore(reply)
+            AppLog.write("acquire/success", "app=\(app.trackName) id=\(app.id)")
+            return false
+        } catch {
+            AppLog.write("acquire/failed", "app=\(app.trackName) id=\(app.id) error=\(friendly(error))")
+            throw error
+        }
     }
 
     func versions(for app: AppResult) async throws -> StoreVersionList {
@@ -1354,6 +1369,7 @@ struct AccountBook: Codable {
 
     func download(_ app: AppResult, version: String? = nil, replacing previous: LocalJob? = nil) async throws {
         guard activeProfile(beta: false) != nil else { throw LabError("请先登录 App Store。") }
+        AppLog.write("download/start", "app=\(app.trackName) id=\(app.id) bundle=\(app.bundleId) version=\(version ?? "latest")")
         let job = try create(app.trackName, source: .store, state: .downloading, version: version,
                              storeApp: app, replacing: previous)
         activeStoreDownloads.insert(job.id)
@@ -1490,6 +1506,7 @@ struct AccountBook: Codable {
         let credentials = candidateKeys(for: job)
         guard !credentials.isEmpty else { throw LabError("请导入与此 IPA 授权账户对应的 FairPlay 凭据。") }
         let destination = path(for: job, clear: true)
+        AppLog.write("decrypt/start", "app=\(job.name)")
         set(job.id, .decrypting)
         do {
             try await Task.detached(priority: .userInitiated) {
