@@ -156,16 +156,16 @@ private struct StoreLinkShareSheet: UIViewControllerRepresentable {
                         Button { sharingStoreLink = true } label: {
                             Image(systemName: "square.and.arrow.up").frame(minWidth: 30, minHeight: 30)
                         }.buttonStyle(.bordered)
+                        .sheet(isPresented: $sharingStoreLink) { StoreLinkShareSheet(url: storeURL) }
+                        .help(L10n.text("分享商店链接"))
+                        .accessibilityLabel(L10n.text("分享商店链接"))
                         #else
                         ShareLink(item: storeURL) {
                             Image(systemName: "square.and.arrow.up").frame(minWidth: 30, minHeight: 30)
                         }.buttonStyle(.bordered)
-                        #endif
-                        #if os(iOS)
-                        .sheet(isPresented: $sharingStoreLink) { StoreLinkShareSheet(url: storeURL) }
-                        #endif
                         .help(L10n.text("分享商店链接"))
                         .accessibilityLabel(L10n.text("分享商店链接"))
+                        #endif
                         Menu {
                             if app.price == 0 { Button(L10n.text("获取免费授权")) { onAcquire(app) }.disabled(model.action != nil) }
                             Button(L10n.text("复制 App ID")) { copy(String(app.id)) }
