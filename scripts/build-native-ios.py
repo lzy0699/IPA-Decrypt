@@ -66,7 +66,13 @@ def main():
  assert old in text,'plist unmarshal not found'
  inject='\tvar rawTop map[string]interface{}\n\trawKeys := []string{}\n\tif _, e := plist.Unmarshal(normalizedBody, &rawTop); e == nil {\n\t\tfor k := range rawTop { rawKeys = append(rawKeys, k) }\n\t}\n'
  text=text.replace(old,inject+old,1)
- old='''\treturn Result[R]{
+ # Anchor on the XML unmarshal error branch: the bare Result return also
+ # appears in handleRawResponse/handleJSONResponse earlier in the file, and
+ # rawKeys is only defined in handleXMLResponse.
+ old='''\t\treturn Result[R]{}, fmt.Errorf("failed to unmarshal xml: %w", err)
+\t}
+
+\treturn Result[R]{
 \t\tStatusCode: res.StatusCode,
 \t\tHeaders:    responseHeaders(res),
 \t\tData:       data,
