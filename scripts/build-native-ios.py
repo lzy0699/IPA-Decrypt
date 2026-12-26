@@ -112,6 +112,22 @@ def main():
   # leaving config-target.h ungenerated. Pass the resolved SDK path here.
   unicorn_flags=[f'-DCMAKE_OSX_SYSROOT={sdkroot}' if f.startswith('-DCMAKE_OSX_SYSROOT=') else f for f in flags]
   run('cmake','-S',unicorn,'-B',dest/'unicorn',*unicorn_flags,f'-DCMAKE_C_FLAGS=-target {target} -DCONFIG_INT128=1 -DCONFIG_POSIX=1 -DCONFIG_DARWIN=1 -DCONFIG_POSIX_MEMALIGN=1','-DUNICORN_ARCH=aarch64','-DUNICORN_BUILD_TESTS=OFF','-DUNICORN_INSTALL=OFF')
+  # On x86_64 hosts qemu/configure (run by Unicorn's CMake, result unchecked)
+  # still bails before writing aarch64-softmmu/config-target.mak even with a
+  # resolved sysroot, so config-target.h is missing and every softmmu file
+  # fails. Surface config.log for diagnosis and generate the two config
+  # headers ourselves; the target is always aarch64 softmmu on Darwin/iOS.
+  config_target=dest/'unicorn/aarch64-softmmu/config-target.h'
+  if not config_target.exists():
+   log=dest/'unicorn/config.log'
+   if log.exists():
+    for line in log.read_text(errors='replace').splitlines()[-40:]:
+     print('error: unicorn-config.log: '+line,flush=True)
+   config_target.parent.mkdir(parents=True,exist_ok=True)
+   config_target.write_text('#define TARGET_AARCH64 1\n#define TARGET_NAME "aarch64"\n#define TARGET_BASE_ARCH "arm"\n#define TARGET_ABI_DIR "aarch64"\n#define HOST_VARIANT_DIR "darwin"\n#define CONFIG_SOFTMMU 1\n')
+   config_host=dest/'unicorn/config-host.h'
+   if not config_host.exists() or config_host.stat().st_size==0:
+    config_host.write_text('#define CONFIG_POSIX 1\n#define CONFIG_DARWIN 1\n#define CONFIG_BSD 1\n#define CONFIG_TCG 1\n#define CONFIG_INT128 1\n#define CONFIG_POSIX_MEMALIGN 1\n#define CONFIG_MADVISE 1\n#define CONFIG_STATIC_ASSERT 1\n')
   run('cmake','--build',dest/'unicorn','-j6')
   run('go','build','-trimpath','-ldflags=-s -w','-buildmode=c-archive','-o',dest/'libipatool-go.a','./ipalabbridge',cwd=go,env=env)
   run('xcrun','libtool','-static','-o',dest/'libipatool.a',dest/'libipatool-go.a',dest/'unicorn/libunicorn.a')
