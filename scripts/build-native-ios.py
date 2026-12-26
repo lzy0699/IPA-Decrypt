@@ -106,7 +106,12 @@ def main():
   # CONFIG_POSIX_MEMALIGN too: without it oslib-posix.c falls back to the
   # non-Darwin memalign(), which is undeclared against the iOS sysroot;
   # iOS has posix_memalign.
-  run('cmake','-S',unicorn,'-B',dest/'unicorn',*flags,f'-DCMAKE_C_FLAGS=-target {target} -DCONFIG_INT128=1 -DCONFIG_POSIX=1 -DCONFIG_DARWIN=1 -DCONFIG_POSIX_MEMALIGN=1','-DUNICORN_ARCH=aarch64','-DUNICORN_BUILD_TESTS=OFF','-DUNICORN_INSTALL=OFF')
+  # Unicorn forwards CMAKE_OSX_SYSROOT verbatim into qemu/configure probes
+  # as -isysroot <value>; the bare SDK name ('iphoneos') is not a path, so
+  # probes find no headers and configure bails with 'cc does not work',
+  # leaving config-target.h ungenerated. Pass the resolved SDK path here.
+  unicorn_flags=[f'-DCMAKE_OSX_SYSROOT={sdkroot}' if f.startswith('-DCMAKE_OSX_SYSROOT=') else f for f in flags]
+  run('cmake','-S',unicorn,'-B',dest/'unicorn',*unicorn_flags,f'-DCMAKE_C_FLAGS=-target {target} -DCONFIG_INT128=1 -DCONFIG_POSIX=1 -DCONFIG_DARWIN=1 -DCONFIG_POSIX_MEMALIGN=1','-DUNICORN_ARCH=aarch64','-DUNICORN_BUILD_TESTS=OFF','-DUNICORN_INSTALL=OFF')
   run('cmake','--build',dest/'unicorn','-j6')
   run('go','build','-trimpath','-ldflags=-s -w','-buildmode=c-archive','-o',dest/'libipatool-go.a','./ipalabbridge',cwd=go,env=env)
   run('xcrun','libtool','-static','-o',dest/'libipatool.a',dest/'libipatool-go.a',dest/'unicorn/libunicorn.a')
