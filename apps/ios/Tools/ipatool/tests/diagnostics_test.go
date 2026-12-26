@@ -94,9 +94,9 @@ func TestAcquireDialogDiagnostics(t *testing.T) {
 		reason, diagnostic string
 	}{
 		{"dialog without code", withDialog(dialog{"Verification Required", "Tap Continue to verify your payment method."}, ""),
-			"account-action", "acquire/request dialog: Verification Required — Tap Continue to verify your payment method."},
+			"account-action", "acquire/request dialogKeys=[Message,Explanation] dialog: Verification Required — Tap Continue to verify your payment method."},
 		{"dialog sanitizes account and link", withDialog(dialog{"Sign in", "Account private@example.invalid must agree at https://example.invalid/terms?token=SECRETSECRETSECRETSECRET"}, ""),
-			"account-action", "acquire/request dialog: Sign in — Account [account] must agree at [link]"},
+			"account-action", "acquire/request dialogKeys=[Message,Explanation] dialog: Sign in — Account [account] must agree at [link]"},
 		{"customer message only", withDialog(dialog{}, "This item is not available in your country."),
 			"request", "acquire/request message: This item is not available in your country."},
 	}
@@ -122,5 +122,27 @@ func TestAcquireDialogDiagnostics(t *testing.T) {
 	reason, detail := classify("download", appstore.NewErrorWithMetadata(errors.New("x"), metadata))
 	if reason != "account-action" || detail != "download/request dialog: Account Locked — Reset the account to continue." {
 		t.Fatalf("map dialog: got %q %q", reason, detail)
+	}
+}
+
+func TestAcquireDeepDiagnostics(t *testing.T) {
+	var metadata struct {
+		StatusCode int
+		RawKeys    []string
+		Data       struct {
+			FailureType     string
+			CustomerMessage string
+			JingleDocType   string
+			Status          int
+		}
+	}
+	metadata.StatusCode = 200
+	metadata.RawKeys = []string{"status", "jingleDocType", "action", "metrics"}
+	metadata.Data.JingleDocType = "purchaseFailure"
+	metadata.Data.Status = -1
+	reason, detail := classify("acquire", appstore.NewErrorWithMetadata(errors.New("failed to purchase app"), metadata))
+	want := "acquire/request HTTP 200 keys=[action,jingleDocType,metrics,status] jingle=purchaseFailure status=-1"
+	if reason != "request" || detail != want {
+		t.Fatalf("deep diagnostic: got %q %q; expected %q", reason, detail, want)
 	}
 }

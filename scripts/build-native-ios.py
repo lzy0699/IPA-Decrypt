@@ -50,6 +50,29 @@ def main():
 
 '''+old,1)
  purchase.write_text(text)
+ # Capture top-level plist key names (never values) so a purchase response
+ # with no failureType/dialog/customerMessage still leaves a diagnosable
+ # trail in Documents/IPADecrypt.log via the bridge diagnostic string.
+ result_go=go/'pkg/http/result.go';text=result_go.read_text()
+ old='''type Result[R interface{}] struct {
+\tStatusCode int
+\tHeaders    map[string]string
+\tData       R
+}'''
+ assert old in text,'http Result struct not found'
+ result_go.write_text(text.replace(old,old.replace('\tData       R','\tRawKeys    []string\n\tData       R')))
+ client_go=go/'pkg/http/client.go';text=client_go.read_text()
+ old='\t_, err = plist.Unmarshal(normalizedBody, &data)'
+ assert old in text,'plist unmarshal not found'
+ inject='\tvar rawTop map[string]interface{}\n\trawKeys := []string{}\n\tif _, e := plist.Unmarshal(normalizedBody, &rawTop); e == nil {\n\t\tfor k := range rawTop { rawKeys = append(rawKeys, k) }\n\t}\n'
+ text=text.replace(old,inject+old,1)
+ old='''\treturn Result[R]{
+\t\tStatusCode: res.StatusCode,
+\t\tHeaders:    responseHeaders(res),
+\t\tData:       data,
+\t}, nil'''
+ assert old in text,'xml result return not found'
+ client_go.write_text(text.replace(old,old.replace('\t\tData:       data,','\t\tRawKeys:    rawKeys,\n\t\tData:       data,'),1))
  if not (go/'internal/store/profile/data_generated.go').exists():
   # The precomputed Store profile is excluded from the source export; regenerate
   # it in this disposable copy from the pinned Apple restore image. The guest
@@ -62,7 +85,7 @@ def main():
   assert old in text,'profilegen timeout call not found'
   vm.write_text(text.replace(old,'StartBounded(entry, bootReturn, 600*time.Second, 20_000_000)'))
   run('go','run','./internal/store/profilegen/cmd/profilegen',cwd=go)
- run('go','test','-run','^(TestSAPFailureStages|TestBundledAssetFailureStages|TestIOSAcquireDiagnostics|TestAcquireDialogDiagnostics)$','./ipalabbridge',cwd=go)
+ run('go','test','-run','^(TestSAPFailureStages|TestBundledAssetFailureStages|TestIOSAcquireDiagnostics|TestAcquireDialogDiagnostics|TestAcquireDeepDiagnostics)$','./ipalabbridge',cwd=go)
  with tarfile.open(BASE/'Tools/ipatool/unicorn/unicorn-2.1.4.tgz') as t:t.extractall(w,filter='data')
  unicorn=w/'unicorn-2.1.4';run(sys.executable,ROOT/'scripts/prepare-unicorn-ios.py',unicorn,'--engine',a.engine)
  # Unicorn's CMake probes the host compiler without our -target flag, so on an

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http/cookiejar"
 	"reflect"
+	"sort"
 	"regexp"
 	"strconv"
 	"strings"
@@ -315,6 +316,7 @@ func call(r request) response {
 	return finish(err)
 }
 
+var safeWireKey = regexp.MustCompile(`^[A-Za-z0-9_.\-]{1,48}$`)
 var safeFailureCode = regexp.MustCompile(`^-?[0-9]{1,8}$`)
 var safeHTTPStatus = regexp.MustCompile(`\bHTTP ([1-5][0-9]{2})(?:, ([1-5][0-9]{2}))?(?:, ([1-5][0-9]{2}))?`)
 
@@ -399,6 +401,21 @@ func classify(operation string, err error) (reason, diagnostic string) {
 	if errors.As(err, &result) {
 		metadata := reflect.Indirect(reflect.ValueOf(result.Metadata))
 		if metadata.IsValid() && metadata.Kind() == reflect.Struct {
+			if v := metadata.FieldByName("StatusCode"); v.IsValid() && (v.Kind() == reflect.Int || v.Kind() == reflect.Int64) && v.Int() >= 100 && v.Int() <= 599 && !strings.Contains(diagnostic, " HTTP ") {
+				diagnostic += " HTTP " + strconv.FormatInt(v.Int(), 10)
+			}
+			if v := metadata.FieldByName("RawKeys"); v.IsValid() && v.Kind() == reflect.Slice {
+				keys := []string{}
+				for i := 0; i < v.Len() && len(keys) < 40; i++ {
+					if k := v.Index(i); k.Kind() == reflect.String && safeWireKey.MatchString(k.String()) {
+						keys = append(keys, k.String())
+					}
+				}
+				sort.Strings(keys)
+				if len(keys) > 0 {
+					diagnostic += " keys=[" + strings.Join(keys, ",") + "]"
+				}
+			}
 			data := reflect.Indirect(metadata.FieldByName("Data"))
 			if data.IsValid() && data.Kind() == reflect.Struct {
 				if value := data.FieldByName("FailureType"); value.IsValid() && value.Kind() == reflect.String &&
@@ -409,9 +426,29 @@ func classify(operation string, err error) (reason, diagnostic string) {
 				if value := data.FieldByName("CustomerMessage"); value.IsValid() && value.Kind() == reflect.String {
 					customerMessage = sanitizeAppleMessage(value.String())
 				}
+				if v := data.FieldByName("JingleDocType"); v.IsValid() && v.Kind() == reflect.String && safeWireKey.MatchString(v.String()) {
+					diagnostic += " jingle=" + v.String()
+				}
+				if v := data.FieldByName("Status"); v.IsValid() && (v.Kind() == reflect.Int || v.Kind() == reflect.Int64) {
+					diagnostic += " status=" + strconv.FormatInt(v.Int(), 10)
+				}
 				if dialog := data.FieldByName("Dialog"); dialog.IsValid() {
 					hasDialog = !dialog.IsZero()
 					dialogText = dialogMessage(dialog)
+					if hasDialog {
+						d := reflect.Indirect(dialog)
+						if d.IsValid() && d.Kind() == reflect.Struct {
+							present := []string{}
+							for i := 0; i < d.NumField(); i++ {
+								if !d.Field(i).IsZero() {
+									present = append(present, d.Type().Field(i).Name)
+								}
+							}
+							if len(present) > 0 {
+								diagnostic += " dialogKeys=[" + strings.Join(present, ",") + "]"
+							}
+						}
+					}
 				}
 			}
 		}

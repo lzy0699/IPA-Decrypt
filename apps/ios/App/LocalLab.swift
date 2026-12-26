@@ -1338,7 +1338,7 @@ struct AccountBook: Codable {
         guard activeProfile(beta: false) != nil else { throw LabError("请先登录 App Store。") }
         AppLog.write("acquire/start", "app=\(app.trackName) id=\(app.id) bundle=\(app.bundleId)")
         do {
-            let reply = try await sendStore("acquire", id: app.id)
+            let reply = try await sendStore("acquire", bundle: app.bundleId, id: app.id)
             if reply.error == true, StoreLicenseAcquisition.isAlreadyOwned(reason: reply.reason) {
                 AppLog.write("acquire/already-owned", "app=\(app.trackName) id=\(app.id)")
                 return true
