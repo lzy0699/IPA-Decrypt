@@ -103,7 +103,10 @@ def main():
   # CONFIG_POSIX/CONFIG_DARWIN likewise: define explicitly as a belt-and-
   # braces in case configure still fails to emit them on an x86_64 host
   # (identical redefinition if config-host.h already defines them).
-  run('cmake','-S',unicorn,'-B',dest/'unicorn',*flags,f'-DCMAKE_C_FLAGS=-target {target} -DCONFIG_INT128=1 -DCONFIG_POSIX=1 -DCONFIG_DARWIN=1','-DUNICORN_ARCH=aarch64','-DUNICORN_BUILD_TESTS=OFF','-DUNICORN_INSTALL=OFF')
+  # CONFIG_POSIX_MEMALIGN too: without it oslib-posix.c falls back to the
+  # non-Darwin memalign(), which is undeclared against the iOS sysroot;
+  # iOS has posix_memalign.
+  run('cmake','-S',unicorn,'-B',dest/'unicorn',*flags,f'-DCMAKE_C_FLAGS=-target {target} -DCONFIG_INT128=1 -DCONFIG_POSIX=1 -DCONFIG_DARWIN=1 -DCONFIG_POSIX_MEMALIGN=1','-DUNICORN_ARCH=aarch64','-DUNICORN_BUILD_TESTS=OFF','-DUNICORN_INSTALL=OFF')
   run('cmake','--build',dest/'unicorn','-j6')
   run('go','build','-trimpath','-ldflags=-s -w','-buildmode=c-archive','-o',dest/'libipatool-go.a','./ipalabbridge',cwd=go,env=env)
   run('xcrun','libtool','-static','-o',dest/'libipatool.a',dest/'libipatool-go.a',dest/'unicorn/libunicorn.a')
