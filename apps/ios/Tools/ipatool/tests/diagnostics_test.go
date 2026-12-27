@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/majd/ipatool/v2/pkg/appstore"
+	"github.com/majd/ipatool/v2/pkg/http"
 )
 
 func TestSAPFailureStages(t *testing.T) {
@@ -162,5 +163,24 @@ func TestAcquireDeepDiagnostics(t *testing.T) {
 	want := "acquire/request HTTP 200 keys=[action,jingleDocType,metrics,status] jingle=purchaseFailure status=-1"
 	if reason != "request" || detail != want {
 		t.Fatalf("deep diagnostic: got %q %q; expected %q", reason, detail, want)
+	}
+}
+
+func TestAcquireHTTP404Diagnostics(t *testing.T) {
+	// A stale pod host answers buyProduct with an HTML 404; the diagnostic
+	// must carry host/pod/storefront and the sanitized body snippet.
+	err := fmt.Errorf("purchase host=p35-buy.itunes.apple.com pod=35 sf=143465-19,29: %w",
+		&http.UnexpectedResponseError{StatusCode: 404, Snippet: "Not Found private@example.invalid"})
+	reason, detail := classify("acquire", err)
+	want := "acquire/request HTTP 404 host=p35-buy.itunes.apple.com pod=35 sf=143465 body: Not Found [account]"
+	if reason != "request" || detail != want {
+		t.Fatalf("404 diagnostic: got %q %q; expected %q", reason, detail, want)
+	}
+	retry := fmt.Errorf("purchase host=p35-buy.itunes.apple.com pod=35 sf=143465: podless-retry: %w",
+		&http.UnexpectedResponseError{StatusCode: 404, Snippet: "Not Found"})
+	reason, detail = classify("acquire", retry)
+	want = "acquire/request HTTP 404 host=p35-buy.itunes.apple.com pod=35 sf=143465 retry=podless body: Not Found"
+	if reason != "request" || detail != want {
+		t.Fatalf("404 retry diagnostic: got %q %q; expected %q", reason, detail, want)
 	}
 }

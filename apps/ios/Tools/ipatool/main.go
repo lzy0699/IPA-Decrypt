@@ -293,7 +293,18 @@ func call(r request) response {
 		if err != nil {
 			return finish(err)
 		}
-		return finish(backend.Purchase(appstore.PurchaseInput{Account: account, App: found.App, Platform: appstore.PlatformIPhone}))
+		err = backend.Purchase(appstore.PurchaseInput{Account: account, App: found.App, Platform: appstore.PlatformIPhone})
+		if err != nil {
+			// Host/pod/storefront are not secrets; classify() extracts them
+			// so a bare HTTP status (e.g. 404 from a stale pod host) can be
+			// told apart from a region or endpoint problem in the log.
+			host := "buy.itunes.apple.com"
+			if account.Pod != "" {
+				host = "p" + account.Pod + "-" + host
+			}
+			err = fmt.Errorf("purchase host=%s pod=%s sf=%s: %w", host, account.Pod, account.StoreFront, err)
+		}
+		return finish(err)
 	}
 	if r.Operation != "download" {
 		return finish(errors.New("unknown operation"))
@@ -319,6 +330,7 @@ func call(r request) response {
 var safeWireKey = regexp.MustCompile(`^[A-Za-z0-9_.\-]{1,48}$`)
 var safeFailureCode = regexp.MustCompile(`^-?[0-9]{1,8}$`)
 var safeHTTPStatus = regexp.MustCompile(`\bHTTP ([1-5][0-9]{2})(?:, ([1-5][0-9]{2}))?(?:, ([1-5][0-9]{2}))?`)
+var safePurchaseHost = regexp.MustCompile(`purchase host=((?:p[0-9]{1,3}-)?buy\.itunes\.apple\.com) pod=([0-9]{0,3}) sf=([0-9]{1,6})`)
 
 func classify(operation string, err error) (reason, diagnostic string) {
 	switch {
@@ -392,6 +404,18 @@ func classify(operation string, err error) (reason, diagnostic string) {
 		diagnostic += " " + statuses
 	} else if errors.As(err, &unexpected) && unexpected.StatusCode >= 100 && unexpected.StatusCode <= 599 {
 		diagnostic += " HTTP " + strconv.Itoa(unexpected.StatusCode)
+	}
+	if m := safePurchaseHost.FindStringSubmatch(err.Error()); m != nil {
+		diagnostic += " host=" + m[1] + " pod=" + m[2] + " sf=" + m[3]
+	}
+	if strings.Contains(err.Error(), "podless-retry") {
+		diagnostic += " retry=podless"
+	}
+	// A non-plist error body (e.g. an HTML 404 from a stale pod host) is
+	// captured as a snippet by the HTTP layer; surface it sanitized instead
+	// of discarding everything but the status code.
+	if errors.As(err, &unexpected) && unexpected.Snippet != "" {
+		diagnostic += " body: " + sanitizeAppleMessage(unexpected.Snippet)
 	}
 	var result *appstore.Error
 	failure := ""

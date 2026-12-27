@@ -54,6 +54,30 @@ def main():
 \t}
 
 '''+old,1)
+ # A stale pod from login (p<pod>-buy.itunes.apple.com) can answer buyProduct
+ # with a bare HTML 404 while the bare buy host still serves the account.
+ # Retry once without the pod prefix on HTTP 404 in this disposable copy.
+ old='''\treq := t.purchaseRequest(acc, app, acc.StoreFront, guid, pricingParameters)
+\tres, err := t.purchaseClient.Send(req)
+
+\tif err != nil {
+\t\treturn fmt.Errorf("request failed: %w", err)
+\t}'''
+ assert old in text,'purchase send not found'
+ text=text.replace(old,old.replace('''\tif err != nil {
+\t\treturn fmt.Errorf("request failed: %w", err)
+\t}''','''\tif err != nil {
+\t\tvar unexpected *http.UnexpectedResponseError
+\t\tif acc.Pod != "" && errors.As(err, &unexpected) &&
+\t\t\tunexpected.StatusCode == gohttp.StatusNotFound {
+\t\t\tacc.Pod = ""
+\t\t\tif retryErr := t.purchaseWithParams(acc, app, guid, pricingParameters); retryErr != nil {
+\t\t\t\treturn fmt.Errorf("podless-retry: %w", retryErr)
+\t\t\t}
+\t\t\treturn nil
+\t\t}
+\t\treturn fmt.Errorf("request failed: %w", err)
+\t}'''),1)
  purchase.write_text(text)
  # Capture top-level plist key names (never values) so a purchase response
  # with no failureType/dialog/customerMessage still leaves a diagnosable
@@ -96,7 +120,7 @@ def main():
   assert old in text,'profilegen timeout call not found'
   vm.write_text(text.replace(old,'StartBounded(entry, bootReturn, 600*time.Second, 20_000_000)'))
   run('go','run','./internal/store/profilegen/cmd/profilegen',cwd=go)
- run('go','test','-run','^(TestSAPFailureStages|TestBundledAssetFailureStages|TestIOSAcquireDiagnostics|TestAcquireDialogDiagnostics|TestAcquireDeepDiagnostics)$','./ipalabbridge',cwd=go)
+ run('go','test','-run','^(TestSAPFailureStages|TestBundledAssetFailureStages|TestIOSAcquireDiagnostics|TestAcquireDialogDiagnostics|TestAcquireDeepDiagnostics|TestAcquireHTTP404Diagnostics)$','./ipalabbridge',cwd=go)
  with tarfile.open(BASE/'Tools/ipatool/unicorn/unicorn-2.1.4.tgz') as t:t.extractall(w,filter='data')
  unicorn=w/'unicorn-2.1.4';run(sys.executable,ROOT/'scripts/prepare-unicorn-ios.py',unicorn,'--engine',a.engine)
  # Unicorn's CMake probes the host compiler without our -target flag, so on an
