@@ -1148,7 +1148,11 @@ struct AccountBook: Codable {
                 guard let password = self.savedPassword(for: original.email) else { throw StoreRecoveryFailure.passwordUnavailable }
                 self.automaticStoreLoginStatus = "正在自动重新登录 App Store…"
                 defer { self.automaticStoreLoginStatus = nil }
-                do { try await self.login(email: original.email, password: password, beta: false) }
+                AppLog.write("store/relogin", "account=\(AppLog.maskedEmail(original.email)) start")
+                do {
+                    try await self.login(email: original.email, password: password, beta: false)
+                    AppLog.write("store/relogin", "account=\(AppLog.maskedEmail(original.email)) success")
+                }
                 catch is CancellationError { throw CancellationError() }
                 catch {
                     if let issue = error as? StoreIssue {

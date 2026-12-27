@@ -44,7 +44,12 @@ def main():
  text=text.replace(old,old+'\n\tDialog          loginDialogResult `plist:"dialog,omitempty"`')
  old='''\tif res.Data.FailureType == FailureTypeTemporarilyUnavailable {'''
  assert old in text,'purchase failure branches not found'
- text=text.replace(old,'''\tif res.Data.Dialog.Message != "" || res.Data.Dialog.Explanation != "" {
+ # Session-expired codes (2034/2042) also carry a sign-in dialog; they must
+ # fall through to the ErrPasswordTokenExpired branch below so the app can
+ # re-login and retry instead of treating them as account actions.
+ text=text.replace(old,'''\tif (res.Data.Dialog.Message != "" || res.Data.Dialog.Explanation != "") &&
+\t\tres.Data.FailureType != FailureTypePasswordTokenExpired &&
+\t\tres.Data.FailureType != FailureTypeSignInRequired {
 \t\treturn NewErrorWithMetadata(errors.New("account action required"), res)
 \t}
 

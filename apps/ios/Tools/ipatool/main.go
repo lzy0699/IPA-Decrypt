@@ -453,6 +453,17 @@ func classify(operation string, err error) (reason, diagnostic string) {
 			}
 		}
 	}
+	// 2034/2042 mean the password token/session expired. Apple attaches a
+	// "Sign In to the iTunes Store" dialog to that response, so this must
+	// win over the dialog branch below: reason "expired" is what triggers
+	// the Swift side's automatic re-login and single retry. Classifying it
+	// as account-action left the stale token in place forever.
+	if failure == "2034" || failure == "2042" {
+		if dialogText != "" {
+			diagnostic += " dialog: " + dialogText
+		}
+		return "expired", diagnostic
+	}
 	// Apple often returns an account-action dialog (payment method, terms,
 	// age verification) with no numeric failureType. Surface its sanitized
 	// title/explanation instead of a bare stage name, for every operation.

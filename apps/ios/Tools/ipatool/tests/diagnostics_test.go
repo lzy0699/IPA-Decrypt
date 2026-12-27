@@ -111,6 +111,24 @@ func TestAcquireDialogDiagnostics(t *testing.T) {
 			}
 		}
 	}
+	// Session-expired codes carry a sign-in dialog but must classify as
+	// expired so the app re-logins and retries instead of showing an
+	// account-action prompt with the stale token still in place.
+	for _, code := range []string{"2034", "2042"} {
+		var expired struct {
+			Data struct {
+				FailureType string
+				Dialog      dialog
+			}
+		}
+		expired.Data.FailureType = code
+		expired.Data.Dialog = dialog{"Sign In to the iTunes Store", "If you have an Apple Account, sign in."}
+		reason, detail := classify("acquire", appstore.NewErrorWithMetadata(errors.New("account action required"), expired))
+		want := "acquire/request Apple " + code + " dialogKeys=[Message,Explanation] dialog: Sign In to the iTunes Store — If you have an Apple Account, sign in."
+		if reason != "expired" || detail != want {
+			t.Fatalf("expired %s: got %q %q; expected expired %q", code, reason, detail, want)
+		}
+	}
 	// Download-style dialog arrives as a map.
 	var metadata struct {
 		Data struct {
